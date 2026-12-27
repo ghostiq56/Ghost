@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ساحة اللمّة</title>
+<meta name="claude:search" content="نموذج تجريبي لعالم اجتماعي ثلاثي الأبعاد: تخصص شخصية كرتونية وتتجول بالساحة وتطلب مراسلة الآخرين. A 3D cartoon avatar chat world demo.">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+Bhaijaan+2:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#dff1ff;--card:#fff;--ink:#1d2147;--a:#6c4cf1;--b:#ffc93c;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#171a3a;--card:#252a55;--ink:#f1f2ff;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#171a3a;--card:#252a55;--ink:#f1f2ff;color-scheme:dark}
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;margin:0}html,body{height:100%;overflow:hidden}
+body{background:var(--bg);color:var(--ink);font-family:'Baloo Bhaijaan 2',sans-serif;position:relative}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+button,input{font:inherit;border:0;border-radius:14px;padding:8px 14px;background:var(--card);color:var(--ink)}
+button{cursor:pointer}.go{background:var(--a);color:#fff}
+.panel{position:absolute;inset:auto 8px 8px 8px;max-width:440px;margin:auto;background:var(--card);border-radius:22px;padding:12px;box-shadow:0 6px 0 #0003}
+.row{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;align-items:center}
+.sw{width:34px;height:34px;padding:0;border-radius:50%}
+input{flex:1;min-width:0;border:2px solid var(--a)}
+#log{height:110px;overflow:auto;font-size:14px}
+#ask{position:absolute;top:56px;inset-inline:0;margin:auto;width:max-content;background:var(--b);color:#1d2147}
+#top{position:absolute;top:8px;inset-inline:8px;display:flex;justify-content:space-between;pointer-events:none}
+#top span{background:var(--card);border-radius:12px;padding:4px 10px;font-size:13px}
+.tag{position:absolute;transform:translate(-50%,-100%);background:var(--card);border-radius:8px;padding:0 8px;font-size:12px;pointer-events:none}
+[hidden]{display:none!important}
+select{font:inherit;border-radius:12px;padding:8px;flex:1}
+</style></head><body>
+<canvas id="c"></canvas>
+<div id="reg" class="panel"><b>تسجيل جديد</b>
+<div class="row"><input id="name" placeholder="اسمك" maxlength="14"></div>
+<div class="row">المواليد<input id="dob" type="date"></div>
+<div class="row">المدينة<select id="city"><option>بغداد</option><option>البصرة</option><option>أربيل</option><option>الموصل</option><option>النجف</option><option>كربلاء</option><option>مدينة ثانية</option></select></div>
+<div class="row">الشخصية<select id="sex"><option value="0">ذكر</option><option value="1">أنثى</option></select></div>
+<div class="row">الملابس<input id="shirt" type="color" value="#6c4cf1">الشعر<input id="hair" type="color" value="#3a2418">البشرة<select id="skin"><option value="#f2c29b">فاتحة</option><option value="#c98e62">حنطية</option><option value="#8d5a3b">سمراء</option></select></div>
+<div class="row"><button class="go" id="enter" disabled>ادخل الساحة</button></div><p id="err">نتصل بالسيرفر…</p></div>
+<div id="chat" class="panel" hidden><b>المجموعة الرئيسية</b> <span id="count"></span><div class="row"><button id="admb" hidden>لوحة المطور</button></div><div id="adm" style="max-height:30vh;overflow:auto"></div><div id="req" class="row"></div><div id="tabs" class="row"></div><div id="tools" class="row" hidden><button id="rep">🚩 إبلاغ ابتزاز</button><button id="blk">حظر</button></div><div id="log"></div>
+<div class="row"><input id="msg" placeholder="اكتب رسالة" maxlength="500"><button class="go" id="send">إرسال</button></div></div>
+<button id="ask" class="go" style="position:absolute;top:12px;inset-inline:0;margin:auto;width:max-content" hidden></button>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const R=new THREE.WebGLRenderer({canvas:$('c'),antialias:true,alpha:true});R.setPixelRatio(Math.min(devicePixelRatio,2));
+const S=new THREE.Scene(),C=new THREE.PerspectiveCamera(45,1,.1,100);
+R.shadowMap.enabled=true;R.shadowMap.type=THREE.PCFSoftShadowMap;R.outputEncoding=THREE.sRGBEncoding;R.toneMapping=THREE.ACESFilmicToneMapping;
+S.background=new THREE.Color(0xa9c4dc);S.fog=new THREE.Fog(0xa9c4dc,18,45);
+S.add(new THREE.HemisphereLight(0xcfe3ff,0x6b5a48,.65));
+const sun=new THREE.DirectionalLight(0xffe2b8,1.3);sun.position.set(8,14,6);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-16,right:16,top:16,bottom:-16});sun.shadow.bias=-.0005;S.add(sun);
+const mat=(c,r=.8,me=0)=>new THREE.MeshStandardMaterial({color:new THREE.Color(c).convertSRGBToLinear(),roughness:r,metalness:me});
+function mesh(g,m,x,y,z,p){const o=new THREE.Mesh(g,m);o.position.set(x,y,z);o.castShadow=o.receiveShadow=true;(p||S).add(o);return o}
+const ball=r=>new THREE.SphereGeometry(r,20,14),cyl=(a,b,h)=>new THREE.CylinderGeometry(a,b,h,18);
+const box=(w,h,d)=>new THREE.BoxGeometry(w,h,d);
+mesh(cyl(40,40,.4),mat(0x77736c,.95),0,-.21,0);
+for(let x=-11;x<=11;x++)for(let z=-11;z<=11;z++)if(x*x+z*z<130)mesh(box(.97,.04,.97),mat((x*7+z*13)%3?0xb8ab98:0xa89a86,.9),x,0,z).castShadow=false;
+mesh(cyl(2,2.1,.5),mat(0xd8d2c6,.6),0,.25,-6);mesh(cyl(1.8,1.8,.05),mat(0x3f86a8,.1,.3),0,.5,-6);mesh(cyl(.15,.3,1.4),mat(0xd8d2c6),0,1,-6);
+for(let i=0;i<14;i++){const a=i*Math.PI/7,x=Math.cos(a)*17,z=Math.sin(a)*17;if(z>9)continue;const h=4+i*3%5,g=new THREE.Group();g.position.set(x,0,z);g.lookAt(0,0,0);S.add(g);mesh(box(4,h,3),mat([0xc9a27e,0xd9cbb3,0x9c6b55,0xb7bcc0][i%4]),0,h/2,0,g);for(let y=1;y<h-.5;y+=1.3)for(const wx of[-1.2,0,1.2])mesh(box(.6,.8,.05),mat(0x26384a,.15,.6),wx,y,1.52,g)}
+for(let i=0;i<10;i++){const a=i*Math.PI/5+.3,x=Math.cos(a)*11,z=Math.sin(a)*11;mesh(cyl(.12,.2,1.8),mat(0x5b4030),x,.9,z);for(const[dx,dy,r]of[[0,2.4,.9],[.5,2,.6],[-.5,2.1,.65]])mesh(new THREE.IcosahedronGeometry(r,1),mat(0x4d7a3a),x+dx,dy,z)}
+for(const x of[-6,6]){mesh(box(2,.12,.6),mat(0x7a5232),x,.55,1);mesh(box(2,.6,.1),mat(0x7a5232),x,.95,.7);for(const s of[-.8,.8])mesh(box(.1,.5,.5),mat(0x222222,.4,.8),x+s,.25,1)}
+function person(skin,shirt,hair,style){const g=new THREE.Group(),m={s:mat(skin,.6),t:mat(shirt),h:mat(hair,.7)},pants=mat(0x2b3448),shoe=mat(0x1b1b1d,.4),dark=mat(0x241a16,.3);
+const lathe=p=>new THREE.LatheGeometry(p.map(a=>new THREE.Vector2(a[0],a[1])),32);
+mesh(lathe([[0,.9],[.19,.92],[.18,1.08],[.24,1.32],[.28,1.46],[.2,1.57],[.08,1.61],[0,1.61]]),m.t,0,0,0,g).scale.z=.66;mesh(lathe([[0,.8],[.19,.86],[.2,.98],[0,.98]]),pants,0,0,0,g).scale.z=.68;mesh(cyl(.197,.197,.05),shoe,0,.96,0,g).scale.z=.68;
+mesh(cyl(.07,.08,.14),m.s,0,1.63,0,g);mesh(ball(.19),m.s,0,1.82,0,g).scale.y=1.18;mesh(ball(.035),m.s,0,1.8,.19,g);
+for(const x of[-.07,.07]){mesh(ball(.03),mat(0xf4f1ec,.3),x,1.845,.162,g).scale.y=.7;mesh(ball(.016),dark,x,1.845,.188,g);mesh(box(.075,.018,.02),m.h,x,1.897,.182,g).rotation.z=-x;mesh(ball(.04),m.s,x*2.7,1.82,0,g).scale.z=.6}
+const lip=mesh(ball(.04),mat(0xa85a55,.5),0,1.73,.165,g);lip.scale.set(1,.3,.5);
+const limbs=[];for(const s of[-1,1]){const leg=new THREE.Group();leg.position.set(s*.11,.9,0);g.add(leg);mesh(cyl(.1,.07,.82),pants,0,-.41,0,leg);mesh(ball(.1),pants,0,0,0,leg);mesh(ball(.09),shoe,0,-.84,.05,leg).scale.set(.85,.65,1.6);
+const arm=new THREE.Group();arm.position.set(s*.31,1.52,0);arm.rotation.z=s*.08;g.add(arm);mesh(ball(.085),m.t,0,0,0,arm);mesh(cyl(.075,.06,.34),m.t,0,-.17,0,arm);mesh(cyl(.055,.04,.32),m.s,0,-.5,0,arm);mesh(ball(.055),m.s,0,-.7,0,arm);limbs.push([leg,s],[arm,-s])}
+const hg=new THREE.Group();hg.position.set(0,1.82,0);g.add(hg);g.u={m,hg,style,limbs,last:new THREE.Vector3(),step:0};setHair(g,style);S.add(g);return g}
+function setHair(g,s){const{hg,m}=g.u;hg.clear();g.u.style=s;
+const cap=mesh(new THREE.SphereGeometry(.205,24,14,0,Math.PI*2,0,1.45),m.h,0,.03,-.012,hg);cap.scale.y=1.18;cap.rotation.x=-.38;
+if(s==1)mesh(ball(.09),m.h,0,.21,-.14,hg);
+if(s==2)mesh(cyl(.19,.22,.36),m.h,0,-.1,-.08,hg).scale.z=.6}
+function setSex(g,f){const[torso,hips]=g.children;torso.scale.x=f?.86:1.1;hips.scale.x=f?1.15:.95;g.scale.setScalar(f?.95:1.02);if(f)mesh(cyl(.19,.3,.36),g.u.m.t,0,.82,0,g).scale.z=.75;setHair(g,f?2:0)}
+let me=person('#f2c29b','#6c4cf1','#3a2418',0);
+function tag(t){const d=document.createElement('div');d.className='tag';d.textContent=t;d.hidden=true;document.body.append(d);return d}
+{const w=mat(0xd9cbb3),x=-7,z=-6;mesh(box(5,3,.2),w,x,1.5,z-2);for(const s of[-1,1]){mesh(box(.2,3,4),w,x+s*2.5,1.5,z);mesh(box(1.7,3,.2),w,x+s*1.65,1.5,z+2)}mesh(box(1.6,.6,.2),w,x,2.7,z+2);const r=mesh(new THREE.ConeGeometry(3.9,1.8,4),mat(0x7a3b32),x,3.9,z);r.rotation.y=Math.PI/4;r.scale.z=.82}
+const ghost=person('#15161c','#0d0e12','#0d0e12',0),glow=new THREE.MeshBasicMaterial({color:0x35e6ff});ghost.u.hg.visible=false;ghost.position.set(-7,0,-3.2);
+mesh(cyl(.29,.46,1.1),mat('#0d0e12'),0,.95,0,ghost);mesh(ball(.235),mat('#20232c',.3,.5),0,1.82,0,ghost).scale.y=1.15;mesh(box(.27,.04,.03),glow,0,1.85,.23,ghost);
+const hood=mat('#0d0e12');hood.side=THREE.DoubleSide;mesh(new THREE.SphereGeometry(.3,24,16,Math.PI*.85,Math.PI*1.3,0,2.3),hood,0,1.84,0,ghost).scale.y=1.15;
+mesh(new THREE.TorusGeometry(.7,.035,8,40),glow,0,.06,0,ghost).rotation.x=Math.PI/2;
+const gt=tag('GHOST · المطور');gt.style.background='#0d0e12';gt.style.color='#35e6ff';
+const db=supabase.createClient('https://hkpasgphazffyhvckqdp.supabase.co','sb_publishable_jEeA_YlmpbDxfsVkEvW_KQ_Rh_xVEbL');
+const say=t=>$('err').textContent=t,people={},msgs=[];
+let isAdmin=false,adminIds=[],uid,inside=false,ch,myTag,drag=null,v={x:0,z:0},last=0,sent=0,moved=false;
+const look=()=>({s:$('skin').value,t:$('shirt').value,h:$('hair').value,f:+$('sex').value});
+const color=c=>/^#[0-9a-f]{6}$/i.test(c)?c:'#888888';
+function build(a){const g=person(color(a.s),color(a.t),color(a.h),0);setSex(g,!!a.f);return g}
+function preview(){S.remove(me);me=build(look())}
+for(const id of['sex','skin','shirt','hair'])$(id).onchange=preview;preview();
+const profile=async id=>(await db.from('profiles').select('name,avatar').eq('id',id).maybeSingle()).data;
+async function start(){try{
+let{data:{session}}=await db.auth.getSession();
+if(!session){const r=await db.auth.signInAnonymously();if(r.error)throw r.error;session=r.data.session}
+uid=session.user.id;const p=await profile(uid);
+if(p){S.remove(me);me=build(p.avatar);enter(p.name)}else{$('enter').disabled=false;say('للأعمار 18 فما فوق.')}
+}catch(e){say('ما گدرنا نتصل: '+e.message)}}
+$('enter').onclick=async()=>{const name=$('name').value.trim(),dob=$('dob').value;if(name.length<2||!dob)return say('اكتب اسمك (حرفين على الأقل) ومواليدك');
+$('enter').disabled=true;
+const{error}=await db.rpc('register',{p_name:name,p_birth:dob,p_city:$('city').value});
+if(error){$('enter').disabled=false;return say(/under_18/.test(error.message)?'للأعمار 18 فما فوق فقط':/reserved/.test(error.message)?'هذا الاسم محجوز':'خطأ: '+error.message)}
+await db.from('profiles').update({avatar:look()}).eq('id',uid);enter(name)};
+function draw(){const l=cur?pms:msgs;$('log').replaceChildren(...l.map(m=>{const p=document.createElement('p');p.textContent=m.who+': '+m.body;if(isAdmin&&!cur)p.onclick=()=>moderate(m);return p}));$('log').scrollTop=1e6;$('tools').hidden=!cur}
+async function add(m){if(msgs.some(x=>x.id==m.id))return;const p=await profile(m.user_id);msgs.push({id:m.id,body:m.body,uid:m.user_id,who:p?p.name:'؟'});msgs.sort((a,b)=>a.id-b.id);draw()}
+const sendPos=()=>ch.send({type:'broadcast',event:'pos',payload:{id:uid,x:me.position.x,z:me.position.z,r:me.rotation.y}});
+async function sync(){const ids=Object.keys(ch.presenceState()).filter(i=>i!=uid);$('count').textContent='· متصلين: '+(ids.length+1);
+for(const id in people)if(!ids.includes(id)){const o=people[id];if(o.g===ghost)ghost.position.set(-7,0,-3.2);else if(o.g){S.remove(o.g);o.tag.remove()}delete people[id]}
+for(const id of ids)if(!people[id]){const o=people[id]={to:new THREE.Vector3(0,0,0),r:0};const p=await profile(id);if(!p||people[id]!==o){if(people[id]===o)delete people[id];continue}if(adminIds.includes(id)){o.g=ghost;o.tag=gt;o.to.copy(ghost.position)}else{o.g=build(p.avatar);o.g.position.copy(o.to);o.tag=tag(p.name)}}
+sendPos()}
+async function enter(name){startPrivate();inside=true;$('reg').hidden=true;$('chat').hidden=false;myTag=tag(name);
+await setupAdmin();
+ch=db.channel('world',{config:{presence:{key:uid}}});
+ch.on('presence',{event:'sync'},sync)
+.on('broadcast',{event:'pos'},({payload:q})=>{const o=people[q.id];if(o&&isFinite(q.x)&&isFinite(q.z)){o.to.set(q.x,0,q.z);o.r=+q.r||0}})
+.on('postgres_changes',{event:'INSERT',schema:'public',table:'messages'},e=>add(e.new))
+.on('postgres_changes',{event:'DELETE',schema:'public',table:'messages'},e=>{const i=msgs.findIndex(m=>m.id==e.old.id);if(i>=0){msgs.splice(i,1);draw()}})
+.subscribe(s=>{if(s=='SUBSCRIBED')ch.track({at:Date.now()})});
+const{data}=await db.from('messages').select('id,user_id,body').order('id',{ascending:false}).limit(30);for(const m of(data||[]).reverse())await add(m)}
+let rows=[],cur=null,pms=[],near=null;const names={};
+const other=r=>r.from_id==uid?r.to_id:r.from_id;
+const nameOf=async id=>names[id]||(names[id]=((await profile(id))||{}).name||'؟');
+function btn(t,f){const b=document.createElement('button');b.textContent=t;b.onclick=f;return b}
+async function loadPm(){const c=cur;if(!c)return draw();const{data}=await db.from('pm').select('id,user_id,body').eq('chat_id',c.id).order('id',{ascending:false}).limit(50);const who=await nameOf(other(c));if(cur!==c)return;pms=(data||[]).reverse().map(m=>({body:m.body,who:m.user_id==uid?'أنت':who}));draw()}
+async function refresh(){const{data,error}=await db.from('chats').select('*');if(error)return;rows=data;
+for(const r of rows)await nameOf(other(r));
+const req=[],tabs=[btn('العامة',()=>{cur=null;draw()})];
+for(const r of rows){const n=names[other(r)];
+if(r.status=='pending'&&r.to_id==uid){const answer=async ok=>{await db.rpc('answer_chat',{p_chat:r.id,p_ok:ok});refresh()};req.push(n+' يريد يراسلك',btn('موافق',()=>answer(true)),btn('رفض',()=>answer(false)))}
+if(r.status=='accepted')tabs.push(btn('🔒 '+n,()=>{cur=r;pms=[];draw();loadPm()}))}
+$('req').replaceChildren(...req);$('tabs').replaceChildren(...tabs);
+if(cur&&!rows.some(r=>r.id==cur.id&&r.status=='accepted'))cur=null;draw()}
+function startPrivate(){db.channel('private')
+.on('postgres_changes',{event:'*',schema:'public',table:'chats'},refresh)
+.on('postgres_changes',{event:'INSERT',schema:'public',table:'pm'},e=>{if(cur&&e.new.chat_id==cur.id)loadPm()})
+.subscribe(s=>{if(s=='SUBSCRIBED')refresh()})}
+$('ask').onclick=async()=>{if(!near)return;const{error}=await db.from('chats').insert({to_id:near});if(error&&error.code!='23505')alert('ما انرسل الطلب: '+error.message);refresh()};
+const close=async report=>{if(!cur||!confirm(report?'تبلغ عن ابتزاز؟ راح يتجمد حسابه':'تحظر هذا الشخص؟'))return;const{error}=await db.rpc('close_chat',{p_chat:cur.id,p_report:report});if(error)alert(error.message);cur=null;refresh()};
+$('rep').onclick=()=>close(true);$('blk').onclick=()=>close(false);
+function nearby(){let best=2.5;near=null;for(const id in people){const g=people[id].g;if(!g)continue;const d=g.position.distanceTo(me.position);if(d<best){best=d;near=id}}
+const b=$('ask'),r=near&&rows.find(x=>other(x)==near);b.hidden=!inside||!near||(r&&r.status!='pending');if(b.hidden)return;
+b.disabled=!!r;b.textContent=r?'الطلب معلّق':'اطلب مراسلة '+people[near].tag.textContent}
+async function setupAdmin(){const{data}=await db.rpc('admin_ids');adminIds=data||[];isAdmin=adminIds.includes(uid);if(!isAdmin)return;
+S.remove(me);me=ghost;myTag.remove();myTag=gt;$('admb').hidden=false}
+async function moderate(m){if(confirm('تحذف هاي الرسالة؟'))await db.from('messages').delete().eq('id',m.id);
+if(m.uid!=uid&&confirm('تحظر '+m.who+'؟'))await db.rpc('admin_ban',{p_user:m.uid,p_ban:true})}
+async function reports(){const{data,error}=await db.rpc('admin_reports');if(error)return alert(error.message);
+const items=data.map(r=>{const d=document.createElement('div');d.className='row';
+const done=async ban=>{await db.rpc('admin_ban',{p_user:r.reported_id,p_ban:ban});await db.rpc('admin_resolve',{p_report:r.id});reports()};
+d.append(r.reporter+' أبلغ عن '+r.reported,btn('الدليل',async()=>{const e=await db.rpc('admin_evidence',{p_report:r.id});alert((e.data||[]).map(x=>x.name+': '+x.body).join('\n')||'ماكو رسائل')}),btn('إبقاء الحظر',()=>done(true)),btn('فك التجميد',()=>done(false)));return d});
+$('adm').replaceChildren(...(items.length?items:['ماكو بلاغات']))}
+$('admb').onclick=()=>{if($('adm').childNodes.length)$('adm').replaceChildren();else reports()};
+$('send').onclick=async()=>{const body=$('msg').value.trim();if(!body)return;const c=cur;
+const{error}=c?await db.from('pm').insert({chat_id:c.id,body}):await db.from('messages').insert({body});
+if(error)alert(/blocked_content/.test(error.message)?'أول شهر: ممنوع الأرقام والروابط والحسابات':/too_fast/.test(error.message)?'على كيفك، رسائل هواية':'ما انرسلت: '+error.message);else{$('msg').value='';if(c)loadPm()}};
+$('msg').onkeydown=e=>{if(e.key=='Enter')$('send').click()};
+const c=$('c');
+c.onpointerdown=e=>{drag=[e.clientX,e.clientY];c.setPointerCapture(e.pointerId)};
+c.onpointermove=e=>{if(!drag)return;const x=(e.clientX-drag[0])/60,z=(e.clientY-drag[1])/60,l=Math.max(1,Math.hypot(x,z));v={x:x/l,z:z/l}};
+c.onpointerup=c.onpointercancel=()=>{drag=null;v={x:0,z:0}};
+function resize(){R.setSize(innerWidth,c.clientHeight,false);C.aspect=c.clientWidth/c.clientHeight;C.updateProjectionMatrix()}onresize=resize;resize();
+function place(d,g){const p=g.position.clone();p.y=2.25;p.project(C);d.hidden=!inside||p.z>1||!g.visible;d.style.left=(p.x+1)/2*c.clientWidth+'px';d.style.top=(1-p.y)/2*c.clientHeight+'px'}
+function walk(g){const u=g.u,d=g.position.distanceTo(u.last);u.last.copy(g.position);u.step+=d*4;const a=d>.002?Math.sin(u.step)*.6:0;for(const[l,s]of u.limbs)l.rotation.x+=(a*s-l.rotation.x)*.3}
+function loop(t){const dt=Math.min((t-last)/1000,.05);last=t;
+if(inside){const p=me.position;if(v.x||v.z){p.x+=v.x*5*dt;p.z+=v.z*5*dt;me.rotation.y=Math.atan2(v.x,v.z);const d=Math.hypot(p.x,p.z);if(d>11)p.multiplyScalar(11/d);moved=true}
+if(moved&&t-sent>150){sent=t;moved=false;sendPos()}
+C.position.set(p.x,3.8,p.z+6.5);C.lookAt(p.x,1,p.z);place(myTag,me)}else{C.position.set(0,1.8,5);C.lookAt(0,.45,0)}
+walk(me);for(const o of Object.values(people))if(o.g){o.g.position.lerp(o.to,.15);o.g.rotation.y=o.r;walk(o.g);place(o.tag,o.g)}
+nearby();place(gt,ghost);R.render(S,C);requestAnimationFrame(loop)}
+requestAnimationFrame(loop);start();
+</script></body></html>
